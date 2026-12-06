@@ -376,11 +376,11 @@ const pad2=n=>String(n).padStart(2,'0'),stamp=()=>{const d=new Date();return d.g
 function showLast(){const t=st.get('mc-lastbk',0);$('blast').textContent=t?'最後にファイルに保存した日時：'+ymd(t)+' '+hm(t):'まだファイルに保存していません。'}
 async function saveFile(){const data=JSON.stringify({v:1,app:'memo-calc',saved:new Date().toLocaleString('ja-JP'),hist,plots}),base='メモ電卓-'+stamp();
   let why='この端末では共有メニューにファイルを渡せません';
-  for(const[ext,type]of[['json','application/json'],['txt','text/plain']]){const fl=new File([data],base+'.'+ext,{type});let can=false;
+  for(const[ext,type]of[['txt','text/plain']]){const fl=new File([data],base+'.'+ext,{type});let can=false;
     try{can=!!(navigator.canShare&&navigator.canShare({files:[fl]}))}catch(e){}
     if(!can)continue;
     try{await navigator.share({files:[fl],title:base});st.set('mc-lastbk',Date.now());showLast();toast('共有しました。ドライブを選んだ場合は保存先のフォルダを確認してください');return}
-    catch(e){if(e.name==='AbortError')return;why='共有メニューを開けませんでした（'+e.name+'）';break}}
+    catch(e){if(e.name==='AbortError')return;why='共有メニューを開けませんでした（'+e.name+(e.message?'：'+e.message:'')+'）';break}}
   pending={data,base};$('swhy').textContent=why;$('sdlg').showModal()}
 let pending=null;
 $('sdl').onclick=()=>{if(!pending)return;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([pending.data],{type:'application/json'}));a.download=pending.base+'.json';document.body.append(a);a.click();a.remove();st.set('mc-lastbk',Date.now());showLast();toast('「ダウンロード」フォルダに「'+pending.base+'.json」を保存しました')}catch(e){toast('保存できませんでした')}$('sdlg').close()};
