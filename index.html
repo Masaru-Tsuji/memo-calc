@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f05a1a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>メモ電卓・面積</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=BIZ+UDPGothic:wght@400;700&display=swap">
+<style>
+/* VOICE: 現場で使う道具。迷わない、大きい、はっきり。
+   IDEA: 測量の野帳 — 左に計算、右に記録が残っていく帳面。
+   PICTURE: 電卓は大きな答え、面積は手描きの図形に寸法が入っていく。
+   COLOUR and TYPE: 白い紙、墨色、測量ポールの橙。数字は Archivo、文字は BIZ UDPゴシック。
+   LAYOUT: タブレット横向きで2列、狭い画面では縦に積む。 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111315);--ink:light-dark(#16191d,#eceae6);--mut:light-dark(#646a72,#9aa0a8);--line:light-dark(#e2e0db,#2b2f34);--panel:light-dark(#f6f5f1,#1a1d21);--key:light-dark(#fff,#23272c);--acc:#f05a1a;--acc2:light-dark(#0d5c63,#62c4cb);--err:light-dark(#c0262d,#ff7b7b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "BIZ UDPGothic",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.num{font-family:Archivo,"BIZ UDPGothic",sans-serif;font-variant-numeric:tabular-nums;font-stretch:112%}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px max(3vw,14px);border-bottom:3px solid var(--ink)}
+header h1{font-size:20px;margin:0 auto 0 0;line-height:1.1}
+header h1 span{color:var(--acc)}
+.tabs{display:flex;gap:6px}
+button{font:inherit;color:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--key);padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ghost{background:transparent}
+input,select{font:inherit;font-size:16px;color:inherit;background:var(--key);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
+main>section{display:none;padding:14px max(3vw,14px) 28px}
+main>section.on{display:grid}
+#calc{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:22px;max-width:1240px;margin:auto}
+.disp{background:var(--panel);border-radius:14px;padding:12px 16px;text-align:right}
+.expr{font-size:22px;color:var(--mut);min-height:34px;overflow-wrap:anywhere}
+.res{font-size:clamp(40px,6vw,64px);font-weight:800;line-height:1.05;overflow-wrap:anywhere}
+.res.err{color:var(--err);font-size:28px}
+.memo{margin:10px 0}
+.pad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pad button{min-height:clamp(52px,8vh,72px);font-size:26px;font-family:Archivo,sans-serif;font-weight:600;font-stretch:110%}
+.pad .op{background:var(--panel);color:var(--acc2)}
+.pad .fn{background:var(--panel);font-size:20px}
+.pad .eq{grid-column:span 3;background:var(--acc);color:#fff;border-color:var(--acc)}
+.pad button:active{transform:scale(.97)}
+.side h2,.box h2{font-size:18px;margin:0 0 8px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.bar input{flex:1 1 180px;width:auto}
+.hist{border-top:2px solid var(--ink);max-height:calc(100vh - 190px);overflow-y:auto}
+.day{font-size:13px;color:var(--mut);padding:10px 0 2px;border-bottom:1px solid var(--line)}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.item .f{font-size:15px;color:var(--mut);overflow-wrap:anywhere}
+.item .r{font-size:24px;font-weight:700;text-align:right;white-space:nowrap}
+.item input{grid-column:1/-1;min-height:38px;border-style:dashed;background:transparent}
+.item .acts{grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end;align-items:center}
+.item .acts time{margin-right:auto;font-size:13px;color:var(--mut)}
+.item .acts button{min-height:36px;font-size:14px;padding:0 10px}
+.empty{color:var(--mut);padding:24px 0}
+#land{grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:22px;max-width:1240px;margin:auto}
+.sk{position:relative;background:var(--panel);border-radius:14px;overflow:hidden;aspect-ratio:10/7;touch-action:none}
+.sk svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hint{position:absolute;left:0;right:0;top:42%;text-align:center;color:var(--mut);pointer-events:none;padding:0 20px}
+.total{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;border-top:3px solid var(--ink);padding-top:8px;margin-bottom:10px}
+.total b{font-size:clamp(34px,4.6vw,52px);line-height:1.05}
+.total small{font-size:17px;color:var(--mut)}
+.edges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.edge label{display:block;font-size:14px;color:var(--mut)}
+.edge .row{display:flex;gap:4px}
+.edge .row button{min-height:44px;padding:0 8px;font-size:14px}
+.edge.dg label{color:var(--acc2)}
+.edge input.miss{border-color:var(--acc)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:13px;color:var(--mut);font-weight:400}
+.bad{color:var(--err)}
+.guide summary{padding:10px 0;cursor:pointer;color:var(--acc2);font-size:15px}.guide ol{padding-left:1.3em;margin:4px 0}.guide li{margin-bottom:6px}
+.stat{background:var(--panel);border-radius:10px;padding:10px 14px;margin:0 0 16px;font-size:15px}
+.stat .ok{color:var(--acc2)}.stat .warn{color:var(--acc)}
+.box{margin-bottom:16px}
+.note{font-size:13px;color:var(--mut)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:none;gap:10px;align-items:center;z-index:9;max-width:92vw}
+#toast.on{display:flex}
+#toast button{background:transparent;color:var(--acc);border:0}
+dialog{border:0;border-radius:16px;background:var(--bg);color:var(--ink);width:min(640px,94vw);padding:20px}
+dialog::backdrop{background:#0008}
+dialog textarea{width:100%;height:220px;font:13px/1.4 ui-monospace,monospace;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:10px;padding:10px}
+@media(max-width:860px){#calc,#land{grid-template-columns:minmax(0,1fr)}.hist{max-height:none}}
+@media(prefers-reduced-motion:reduce){.pad button:active{transform:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>メモ電卓<span>・</span>面積</h1>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-calc" aria-selected="true">電卓</button>
+    <button role="tab" id="t-land" aria-selected="false">土地の面積</button>
+  </div>
+  <button class="ghost" id="bk">バックアップ</button>
+</header>
+<main>
+<section id="calc" class="on">
+  <div>
+    <div class="disp"><div class="expr num" id="ex"></div><div class="res num" id="rs">0</div></div>
+    <input class="memo" id="memo" placeholder="メモ（例：材料費 A社）— ＝ を押すと式と一緒に記録" autocomplete="off">
+    <div class="pad" id="pad"></div>
+  </div>
+  <div class="side">
+    <h2>計算の記録</h2>
+    <div class="bar"><input id="q" type="search" placeholder="メモや数字で検索"><button id="csv">CSVをコピー</button></div>
+    <div class="hist" id="hist"></div>
+  </div>
+</section>
+<section id="land">
+  <div>
+    <div class="bar">
+      <select id="psel" style="flex:1 1 200px;width:auto"></select>
+      <input id="pname" placeholder="土地の名前" style="flex:1 1 160px">
+      <button id="pdel" class="ghost">削除</button>
+    </div>
+    <div class="sk" id="sk"><svg id="svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet"></svg><div class="hint" id="hint">画面をタップして角を順番に置く<br>最初の点をもう一度タップで図形を閉じる</div></div>
+    <div class="bar" style="margin-top:10px">
+      <button id="undo">1つ戻す</button><button id="close">図形を閉じる</button><button id="clr" class="ghost">描き直す</button>
+      <span style="margin-left:auto;display:flex;gap:6px"><button id="v-sk" aria-pressed="true">手描き</button><button id="v-real" aria-pressed="false">実寸の形</button></span>
+    </div>
+    <p class="note">点はドラッグで動かせます。辺の数字をタップすると長さの入力欄へ、角の点をタップすると角の入力欄へ移ります。「実寸の形」で、入力した値どおりに描き直した形を確認できます。</p>
+  </div>
+  <div>
+    <div class="total"><b class="num" id="tm2">— ㎡</b><small class="num" id="ttb"></small></div>
+    <p class="stat" id="stat"></p>
+    <div class="box"><h2>辺の長さ（m）</h2><div class="edges" id="edges"></div></div>
+    <div class="box"><h2>対角線（測れた分だけ・任意）</h2>
+      <div class="bar"><label for="prec" class="note">距離の測り方</label><select id="prec" style="flex:1 1 220px;width:auto"><option value="tape">巻尺・建築用レーザー距離計（誤差 数cm）</option><option value="golf">ゴルフ用距離計（誤差 ±0.5〜1m）</option></select></div>
+      <div class="edges" id="diags"></div>
+      <details class="note guide"><summary>距離計1台・2人で測る手順</summary><ol>
+        <li>測る人は角 A に立ち、もう1人が竿を持って B、C、D…の角に順に立つ。A から各角までを測る（AB・AC・AD…）。</li>
+        <li>測る人が B へ移り、竿を C に立てて BC を測る。続けて CD、DE…と一周する（竿の人は常に1つ先の角へ）。</li>
+        <li>これで全部の辺と A からの対角線がそろい、角を測らなくても面積が確定します。余裕があれば別の角（例：C）からも対角線を測ると、検算になって誤差も小さくなります。</li></ol>
+        <p>・距離計の「スロープ（高低差補正）」はオフ、単位は m に。傾斜地では水平距離を表示できる機種が向いています。<br>・竿の先に反射板をつけ、「ピンシーク（手前の目標を優先）」モードで測ると後ろの木や塀を拾いにくくなります。<br>・ゴルフ用距離計は 5m 未満を測れない機種が多いので、短い辺は巻尺で。</p></details></div>
+    <div class="box"><h2>角</h2><div class="edges" id="corners"></div>
+      <p class="note">辺の長さだけでは形が1つに決まりません（四角形でも、ひし形のようにつぶれた形にできてしまいます）。<b>角か対角線が、合わせて「角の数 − 3」つ以上</b>わかれば面積が確定します。四角形なら1つ、五角形なら2つです。</p>
+      <p class="note">・直角の角は「直角」を選ぶだけです。<br>・角度計がなければ「弦」：角から両側の辺に沿って <input id="leg" type="number" inputmode="decimal" step="0.1" min="0.1" class="num" style="width:76px;min-height:36px;display:inline-block;padding:0 6px"> m のところに印をつけ、印と印のあいだの長さを測って入力します（巻尺で測れます）。<br>・必要な数より多く入れると、測定の食い違いを全体に少しずつ割り振って計算し、どれだけ食い違ったかを下に表示します。</p></div>
+    <div class="box"><h2>入力した値と計算に使った値の差</h2><table id="tt"></table></div>
+    <div class="bar"><input id="pmemo" placeholder="この土地のメモ（所在地・測った日など）"><button id="tocalc">電卓の記録に残す</button></div>
+  </div>
+</section>
+</main>
+<div id="toast"><span id="tmsg"></span><button id="tbtn">元に戻す</button></div>
+<dialog id="dlg">
+  <h2 style="margin-top:0">バックアップ</h2>
+  <p class="note">記録はこの端末のブラウザ内に保存されています。下の文字をコピーしてメモ帳などに保管しておけば、別の端末やブラウザに「読み込む」で戻せます。</p>
+  <textarea id="bjson"></textarea>
+  <div class="bar" style="margin-top:10px"><button id="bcopy">コピー</button><button id="bload">この内容を読み込む</button><button id="bclose" class="ghost" style="margin-left:auto">閉じる</button></div>
+</dialog>
+<script>
+{
+const $=id=>document.getElementById(id);
+const st={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(n,d=8)=>isFinite(n)?Number(n.toPrecision(12)).toLocaleString('ja-JP',{maximumFractionDigits:d}):'エラー';
+const f2=n=>n.toLocaleString('ja-JP',{minimumFractionDigits:2,maximumFractionDigits:2});
+const ymd=t=>{const d=new Date(t);return d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate()};
+const hm=t=>{const d=new Date(t);return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')};
+let undoFn=null,tt=0;
+function toast(msg,fn){$('tmsg').textContent=msg;undoFn=fn;$('tbtn').style.display=fn?'':'none';$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),5000)}
+$('tbtn').onclick=()=>{if(undoFn)undoFn();$('toast').classList.remove('on')};
+
+/* ---------- tabs ---------- */
+function tab(n){for(const k of['calc','land']){$('t-'+k).setAttribute('aria-selected',k===n);$(k).classList.toggle('on',k===n)}if(n==='land')renderAll()}
+$('t-calc').onclick=()=>tab('calc');$('t-land').onclick=()=>tab('land');
+
+/* ---------- calculator ---------- */
+function evaluate(s){
+  const tk=s.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').match(/\d+\.?\d*|\.\d+|[-+*/()%]/g)||[];let i=0;
+  const peek=()=>tk[i],next=()=>tk[i++];
+  function ex(){let v=te();while(peek()==='+'||peek()==='-'){const o=next(),r=te();v=o==='+'?v+r:v-r}return v}
+  function te(){let v=fa();while(peek()==='*'||peek()==='/'){const o=next(),r=fa();v=o==='*'?v*r:v/r}return v}
+  function fa(){if(peek()==='-'){next();return -fa()}if(peek()==='+'){next();return fa()}let v;const t=next();
+    if(t==='('){v=ex();if(peek()===')')next()}else if(t!==undefined&&/[\d.]/.test(t))v=parseFloat(t);else throw 0;
+    while(peek()==='%'){next();v/=100}return v}
+  const v=ex();if(i<tk.length)throw 0;return v}
+let expr='',justEq=false;
+let hist=st.get('mc-hist',null);
+const ops='+−×÷';
+function show(){
+  $('ex').textContent=justEq?expr:'';
+  let r;try{r=expr&&!justEq?evaluate(expr):null}catch(e){r=null}
+  const rs=$('rs');rs.classList.remove('err');
+  if(justEq){rs.textContent=fmt(lastRes);return}
+  rs.textContent=expr? (expr.replace(/\d+\.?\d*/g,m=>m.includes('.')?Number(m.split('.')[0]).toLocaleString('ja-JP')+'.'+m.split('.')[1]:Number(m).toLocaleString('ja-JP'))):'0';
+  $('ex').textContent=r!==null&&isFinite(r)&&/[-+−×÷%(]/.test(expr.slice(1))?'= '+fmt(r):'';
+}
+let lastRes=0;
+function press(k){
+  if(k==='C'){expr='';justEq=false;return show()}
+  if(k==='⌫'){if(justEq){justEq=false;expr=''}else expr=expr.slice(0,-1);return show()}
+  if(k==='='){if(!expr||justEq)return;let r;try{r=evaluate(expr)}catch(e){$('rs').textContent='式が正しくありません';$('rs').classList.add('err');return}
+    if(!isFinite(r)){$('rs').textContent='計算できません（0で割った？）';$('rs').classList.add('err');return}
+    r=Number(r.toPrecision(12));lastRes=r;addHist(expr,r,$('memo').value.trim());$('memo').value='';expr=expr+' =';justEq=true;return show()}
+  if(justEq){expr=(ops.includes(k)||k==='%')?String(lastRes).replace('-','−'):'';justEq=false}
+  if(ops.includes(k)&&ops.includes(expr.slice(-1)))expr=expr.slice(0,-1);
+  if(k==='.'){const last=expr.split(/[^\d.]/).pop();if(last.includes('.'))return;if(!last)k='0.'}
+  expr+=k;show()}
+const keys=['C','⌫','(',')','7','8','9','÷','4','5','6','×','1','2','3','−','0','00','.','+','%','='];
+$('pad').innerHTML=keys.map(k=>`<button data-k="${k}" class="${k==='='?'eq':ops.includes(k)?'op':/[C⌫()%]/.test(k)?'fn':''}" aria-label="${k}">${k}</button>`).join('');
+$('pad').onclick=e=>{const b=e.target.closest('button');if(b)press(b.dataset.k)};
+document.addEventListener('keydown',e=>{if(!$('calc').classList.contains('on')||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
+  const m={'*':'×','/':'÷','-':'−','Enter':'=','Backspace':'⌫','Escape':'C','Delete':'C'};const k=m[e.key]||e.key;
+  if(keys.includes(k)){e.preventDefault();press(k)}});
+function addHist(ex,res,memo){hist.unshift({id:Date.now()+''+Math.random().toString(36).slice(2,6),t:Date.now(),ex,res,memo});saveHist();renderHist()}
+function saveHist(){st.set('mc-hist',hist)}
+function renderHist(){
+  const q=$('q').value.trim();const list=hist.filter(h=>!q||(h.memo+' '+h.ex+' '+h.res).includes(q));
+  if(!list.length){$('hist').innerHTML=`<p class="empty">${q?'見つかりません':'まだ記録がありません。計算して ＝ を押すと、ここに式と答えが残ります。'}</p>`;return}
+  let day='',out='';
+  for(const h of list){const d=ymd(h.t);if(d!==day){day=d;out+=`<div class="day">${d}</div>`}
+    out+=`<div class="item" data-id="${esc(h.id)}"><div class="f num">${esc(h.ex)} =</div><div class="r num">${esc(fmt(h.res))}</div>
+    <input value="${esc(h.memo)}" placeholder="メモを追加" aria-label="メモ">
+    <div class="acts"><time>${hm(h.t)}</time><button data-a="use">答えを使う</button><button data-a="del" class="ghost">削除</button></div></div>`}
+  $('hist').innerHTML=out}
+$('hist').addEventListener('change',e=>{const it=e.target.closest('.item');if(!it||e.target.tagName!=='INPUT')return;const h=hist.find(x=>x.id===it.dataset.id);if(h){h.memo=e.target.value;saveHist()}});
+$('hist').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=b.closest('.item').dataset.id;const i=hist.findIndex(x=>x.id===id);if(i<0)return;
+  if(b.dataset.a==='use'){const v=String(hist[i].res).replace('-','−');if(justEq||!expr||ops.includes(expr.slice(-1))||expr.slice(-1)==='('){if(justEq){expr='';justEq=false}expr+=v}else expr+='×'+v;show();tab('calc')}
+  else{const [h]=hist.splice(i,1);saveHist();renderHist();toast('記録を削除しました',()=>{hist.splice(i,0,h);saveHist();renderHist()})}});
+$('q').oninput=renderHist;
+async function copy(text,msg){try{await navigator.clipboard.writeText(text);toast(msg)}catch(e){toast('コピーできませんでした')}}
+$('csv').onclick=()=>copy('日付,時刻,式,答え,メモ\n'+hist.map(h=>[ymd(h.t),hm(h.t),h.ex,h.res,h.memo].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n'),'CSVをコピーしました（表計算ソフトに貼り付けできます）');
+
+/* ---------- land ---------- */
+const SVGNS='http://www.w3.org/2000/svg',DG=180/Math.PI;
+const L=i=>String.fromCharCode(65+i%26)+(i>=26?Math.floor(i/26):'');
+const key=(a,b)=>a<b?a+'-'+b:b+'-'+a;
+const orient=q=>{let s=0;for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length];s+=a.x*b.y-b.x*a.y}return s<0?-1:1};
+function interior(q,i,s){const n=q.length,P=q[i],A=q[(i-1+n)%n],B=q[(i+1)%n],ax=A.x-P.x,ay=A.y-P.y,bx=B.x-P.x,by=B.y-P.y;const t=Math.atan2(s*(bx*ay-by*ax),bx*ax+by*ay);return t<0?t+2*Math.PI:t}
+function angOf(p,i){const a=(p.ang||{})[i];if(!a||!a.m)return null;const reflex=interior(p.pts,i,orient(p.pts))>Math.PI;let t=null;
+  if(a.m==='r')t=Math.PI/2;
+  else if(a.m==='d'){if(a.v>0&&a.v<360)return a.v/DG;return null}
+  else if(a.m==='c'){const g=p.leg||1;if(a.v>0&&a.v<2*g)t=2*Math.asin(a.v/(2*g))}
+  return t==null?null:reflex?2*Math.PI-t:t}
+function gauss(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);
+  for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;if(Math.abs(M[p][c])<1e-15)return null;[M[c],M[p]]=[M[p],M[c]];
+    for(let r=c+1;r<n;r++){const f=M[r][c]/M[c][c];if(f)for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]}}
+  const x=Array(n);for(let r=n-1;r>=0;r--){let s=M[r][n];for(let k=r+1;k<n;k++)s-=M[r][k]*x[k];x[r]=s/M[r][r]}return x}
+/* 辺の長さと角を同時に満たす形を最小二乗法で求める（測量の網平均と同じ考え方） */
+function solve(p){if(!p||!p.closed)return null;const n=p.pts.length,Ls=[];
+  for(let i=0;i<n;i++){const v=p.vals[key(i,(i+1)%n)];Ls.push(v>0?v:null)}
+  const missL=Ls.filter(v=>v==null).length;if(missL)return{miss:missL};
+  const s=orient(p.pts),known=[],skA=[];for(let i=0;i<n;i++){skA.push(interior(p.pts,i,s));known.push(angOf(p,i))}
+  const dgs=Object.entries(p.diag||{}).filter(([kk,v])=>v>0).map(([kk,v])=>{const[a,b]=kk.split('-').map(Number);return{a,b,v}}).filter(o=>o.a<n&&o.b<n);
+  const k=known.filter(v=>v!=null).length+dgs.length,need=Math.max(0,n-3),det=k>=need;
+  let per=0,sp=0;for(let i=0;i<n;i++){per+=Ls[i];const a=p.pts[i],b=p.pts[(i+1)%n];sp+=Math.hypot(b.x-a.x,b.y-a.y)}const sc=per/sp;
+  let X=[];p.pts.forEach(q=>X.push((q.x-p.pts[0].x)*sc,(q.y-p.pts[0].y)*sc));const X0=X.slice(),m=X.length;
+  const sL=p.prec==='golf'?0.5:0.01,sA=0.3/DG,sP=det?1e4/DG:25/DG;
+  const toPts=X=>Array.from({length:n},(_,i)=>({x:X[2*i],y:X[2*i+1]}));
+  const res=X=>{const q=toPts(X),r=[];
+    for(let i=0;i<n;i++){const a=q[i],b=q[(i+1)%n];r.push((Math.hypot(b.x-a.x,b.y-a.y)-Ls[i])/sL)}
+    for(let i=0;i<n;i++){let d=interior(q,i,s)-(known[i]??skA[i]);d=Math.atan2(Math.sin(d),Math.cos(d));r.push(d/(known[i]!=null?sA:sP))}
+    for(const o of dgs){const a=q[o.a],b=q[o.b];r.push((Math.hypot(b.x-a.x,b.y-a.y)-o.v)/sL)}
+    r.push((X[0]-X0[0])*1e-3,(X[1]-X0[1])*1e-3,(X[2]-X0[2])*1e-3,(X[3]-X0[3])*1e-3);return r};
+  const ss=r=>r.reduce((a,v)=>a+v*v,0);
+  let r=res(X),cost=ss(r),lam=1e-3;
+  for(let it=0;it<300;it++){
+    const J=[];for(let j=0;j<m;j++){const h=1e-6*Math.max(1,Math.abs(X[j])),Xh=X.slice();Xh[j]+=h;const rh=res(Xh);J.push(rh.map((v,q)=>(v-r[q])/h))}
+    const A=J.map(a=>J.map(b=>{let t=0;for(let q=0;q<r.length;q++)t+=a[q]*b[q];return t})),g=J.map(c=>{let t=0;for(let q=0;q<r.length;q++)t+=c[q]*r[q];return -t});
+    let ok=false,done=false;
+    for(let tr=0;tr<12;tr++){const M=A.map((row,a)=>row.map((v,b)=>a===b?v*(1+lam)+1e-9:v)),dx=gauss(M,g);if(!dx)break;
+      const Xn=X.map((v,j)=>v+dx[j]),rn=res(Xn),cn=ss(rn);
+      if(cn<cost){done=cost-cn<1e-10*(1+cost);X=Xn;r=rn;cost=cn;lam=Math.max(lam/3,1e-10);ok=true;break}lam*=4}
+    if(!ok||done)break}
+  const q=toPts(X);let a2=0;for(let i=0;i<n;i++){const a=q[i],b=q[(i+1)%n];a2+=a.x*b.y-b.x*a.y}
+  const sides=Ls.map((v,i)=>{const a=q[i],b=q[(i+1)%n];return{nm:'辺 '+L(i)+L((i+1)%n),inp:v,out:Math.hypot(b.x-a.x,b.y-a.y)}});
+  const angs=known.map((v,i)=>({nm:'角 '+L(i),inp:v,out:interior(q,i,s)}));
+  const dia=dgs.map(o=>{const a=q[o.a],b=q[o.b];return{nm:'対角線 '+L(o.a)+L(o.b),inp:o.v,out:Math.hypot(b.x-a.x,b.y-a.y)}});
+  const dL=Math.max(...sides.concat(dia).map(o=>Math.abs(o.out-o.inp))),dA=Math.max(0,...angs.filter(o=>o.inp!=null).map(o=>Math.abs(o.out-o.inp)*DG));
+  return{area:Math.abs(a2)/2,pts:q,sides,angs,dia,sL,err:sL*per/2/Math.SQRT2,k,need,det,red:k>need,dL,dA}}
+function samplePlot(){const m=[[0,0],[20,0],[22,15],[8,19],[0,12]];const pts=m.map(([x,y])=>({x:x*30+190,y:y*30+70})),vals={};
+  for(let i=0;i<5;i++){const a=m[i],b=m[(i+1)%5];vals[key(i,(i+1)%5)]=Math.round(Math.hypot(a[0]-b[0],a[1]-b[1])*100)/100}
+  const c=Math.round(interior(pts,2,orient(pts))*DG*2)/2;
+  return{id:'s2',name:'サンプル：裏の畑',memo:'サンプルの土地です。不要なら削除してください',pts,closed:true,vals,leg:1,ang:{0:{m:'r'},2:{m:'d',v:c}}}}
+let plots=st.get('mc-plots',null);
+if(!plots){plots=[samplePlot()];st.set('mc-plots',plots)}
+else{const i=plots.findIndex(p=>p.id==='s1');if(i>=0){plots[i]=samplePlot();st.set('mc-plots',plots)}}
+if(!hist){const t=Date.now();hist=[{id:'h3',t:t-60000,ex:'3840+500',res:4340,memo:'送料込み（サンプル）'},{id:'h2',t:t-120000,ex:'1280×3',res:3840,memo:'材料費 A社（サンプル）'}];saveHist()}
+let cur=st.get('mc-cur',plots[0]?.id),view='sk',drag=null,sol=null;
+const P=()=>plots.find(p=>p.id===cur)||plots[0];
+function savePlots(){st.set('mc-plots',plots);st.set('mc-cur',cur)}
+function newPlot(){const p={id:Date.now()+'',name:'土地 '+(plots.length+1),memo:'',pts:[],closed:false,vals:{},ang:{},leg:1};plots.push(p);cur=p.id;savePlots();renderAll()}
+function el(tag,at,txt){const e=document.createElementNS(SVGNS,tag);for(const k in at)e.setAttribute(k,at[k]);if(txt!=null)e.textContent=txt;return e}
+const halo='stroke:var(--panel);stroke-width:8px;paint-order:stroke';
+function renderSketch(){const p=P(),svg=$('svg');svg.innerHTML='';svg.style.color=getComputedStyle(document.body).color;
+  const defs=el('defs',{}),pat=el('pattern',{id:'g',width:50,height:50,patternUnits:'userSpaceOnUse'});pat.append(el('path',{d:'M50 0H0V50',fill:'none',stroke:'currentColor','stroke-opacity':.08}));defs.append(pat);svg.append(defs,el('rect',{width:1000,height:700,fill:'url(#g)'}));
+  $('hint').style.display=p&&p.pts.length?'none':'';if(!p)return;
+  let pts=p.pts;
+  if(view==='real'){if(!sol||sol.miss){svg.append(el('text',{x:500,y:350,'text-anchor':'middle',fill:'currentColor','font-size':28},'辺の長さをすべて入力すると表示されます'));return}
+    const r=sol.pts,xs=r.map(q=>q.x),ys=r.map(q=>q.y),w=Math.max(...xs)-Math.min(...xs)||1,h=Math.max(...ys)-Math.min(...ys)||1,s=Math.min(840/w,540/h),ox=(1000-w*s)/2-Math.min(...xs)*s,oy=(700-h*s)/2-Math.min(...ys)*s;
+    pts=r.map(q=>({x:q.x*s+ox,y:q.y*s+oy}));
+    svg.append(el('path',{d:`M30 676h${10*s}`,stroke:'currentColor','stroke-width':4}),el('text',{x:30,y:662,fill:'currentColor','font-size':22},'10 m'));
+    if(!sol.det)svg.append(el('text',{x:970,y:40,'text-anchor':'end',fill:'#f05a1a','font-size':24,'font-weight':700},'概算の形'))}
+  const n=pts.length;
+  if(p.closed){svg.append(el('polygon',{points:pts.map(q=>q.x+','+q.y).join(' '),fill:'#f05a1a','fill-opacity':.1}));
+    for(const[kk,v]of Object.entries(p.diag||{})){if(!(v>0))continue;const[a,b]=kk.split('-').map(Number);if(a>=n||b>=n)continue;const A=pts[a],B=pts[b];svg.append(el('line',{x1:A.x,y1:A.y,x2:B.x,y2:B.y,stroke:'#f05a1a','stroke-width':3,'stroke-dasharray':'12 9'}),el('text',{x:(A.x+B.x)/2,y:(A.y+B.y)/2+8,'text-anchor':'middle','font-size':22,'font-weight':700,style:halo+';fill:#f05a1a',class:'num'},fmt(v,2)+'m'))}
+    for(let a=0;a<n;a++){const b=(a+1)%n,k=key(a,b),A=pts[a],B=pts[b],v=p.vals[k],g=el('g',{'data-k':k,style:'cursor:pointer'});
+      g.append(el('line',{x1:A.x,y1:A.y,x2:B.x,y2:B.y,stroke:'transparent','stroke-width':40}),el('line',{x1:A.x,y1:A.y,x2:B.x,y2:B.y,stroke:'currentColor','stroke-width':5,'stroke-linecap':'round'}),
+        el('text',{x:(A.x+B.x)/2,y:(A.y+B.y)/2+9,'text-anchor':'middle','font-size':26,'font-weight':700,fill:v>0?'currentColor':'#f05a1a',style:halo,class:'num'},v>0?fmt(v,2)+'m':L(a)+L(b)+' ?'));svg.append(g)}}
+  else if(n>1)svg.append(el('polyline',{points:pts.map(q=>q.x+','+q.y).join(' '),fill:'none',stroke:'currentColor','stroke-width':5,'stroke-linejoin':'round'}));
+  const cx=pts.reduce((s,o)=>s+o.x,0)/n,cy=pts.reduce((s,o)=>s+o.y,0)/n;
+  pts.forEach((q,i)=>{const first=i===0&&!p.closed&&n>=3,d=Math.hypot(q.x-cx,q.y-cy)||1,ux=(q.x-cx)/d,uy=(q.y-cy)/d;
+    svg.append(el('circle',{cx:q.x,cy:q.y,r:first?20:13,stroke:first?'#f05a1a':'currentColor','stroke-width':4,style:'fill:'+(first?'#f05a1a':'var(--bg)')}));
+    svg.append(el('text',{x:q.x+ux*36,y:q.y+uy*36+10,'text-anchor':'middle','font-size':30,'font-weight':800,fill:'currentColor',class:'num'},L(i)));
+    const a=p.closed?angOf(p,i):null;
+    if(a!=null)svg.append(el('text',{x:q.x-ux*58,y:q.y-uy*46+8,'text-anchor':'middle','font-size':22,'font-weight':700,fill:'var(--acc2)',style:halo+';fill:var(--acc2)',class:'num'},(p.ang[i].m==='r'?'直角':fmt(a*DG,1)+'°')))});}
+function renderDiags(){const p=P(),box=$('diags');if(!p||!p.closed||p.pts.length<4){box.innerHTML=p&&p.closed?'<p class="note" style="grid-column:1/-1">三角形には対角線はありません（3辺だけで決まります）。</p>':'';return}
+  const n=p.pts.length,out=[];for(let a=0;a<n;a++)for(let b=a+2;b<n;b++){if(a===0&&b===n-1)continue;const k=key(a,b),v=(p.diag||{})[k];out.push(`<div class="edge"><label for="d${k}">対角線 ${L(a)}${L(b)}</label><div class="row"><input id="d${k}" data-d="${k}" type="number" inputmode="decimal" step="0.01" min="0" value="${v>0?v:''}" class="num" placeholder="m"></div></div>`)}box.innerHTML=out.join('')}
+function renderEdges(){renderDiags();const p=P(),box=$('edges'),cb=$('corners');$('leg').value=p?.leg||1;$('prec').value=p?.prec||'tape';
+  if(!p||!p.closed){box.innerHTML='<p class="note" style="grid-column:1/-1">図形を閉じると入力欄が出ます。</p>';cb.innerHTML='';return}
+  const n=p.pts.length;
+  box.innerHTML=Array.from({length:n},(_,a)=>{const b=(a+1)%n,k=key(a,b),v=p.vals[k];return`<div class="edge"><label for="e${k}">辺 ${L(a)}${L(b)}</label><div class="row"><input id="e${k}" data-k="${k}" type="number" inputmode="decimal" step="0.01" min="0" value="${v>0?v:''}" class="num${v>0?'':' miss'}" placeholder="m"></div></div>`}).join('');
+  cb.innerHTML=Array.from({length:n},(_,i)=>{const a=(p.ang||{})[i]||{},m=a.m||'';return`<div class="edge"><label for="c${i}">角 ${L(i)}</label><div class="row"><select id="c${i}" data-i="${i}" style="flex:1 1 60%">${[['','わからない'],['r','直角'],['d','角度（°）'],['c','弦（m）']].map(([v,t])=>`<option value="${v}"${v===m?' selected':''}>${t}</option>`).join('')}</select><input data-i="${i}" type="number" inputmode="decimal" step="0.1" min="0" class="num" value="${a.v>0?a.v:''}" placeholder="${m==='c'?'m':'°'}" style="flex:1 1 40%;${m==='d'||m==='c'?'':'display:none'}"></div></div>`}).join('')}
+function renderResult(){const p=P(),c=sol,stat=$('stat');
+  if(!c||c.miss){$('tm2').textContent='— ㎡';$('ttb').textContent='';$('tt').innerHTML='';stat.innerHTML=!p||!p.closed?'角を置いて図形を閉じてください。':`<b class="warn">辺の長さが ${c.miss} 本 未入力です。</b>`;return}
+  $('tm2').textContent=(c.det?'':'約 ')+f2(c.area)+' ㎡';$('ttb').textContent=f2(c.area*0.3025)+' 坪　／　'+f2(c.area/100)+' a（アール）'+(p.prec==='golf'?'　／　誤差の目安 ±'+fmt(c.err,0)+' ㎡':'');
+  const big=c.dL>Math.max(3*c.sL,0.1)||c.dA>3;
+  stat.innerHTML=!c.det?`<b class="warn">概算</b>：角か対角線が、あと ${c.need-c.k} つわかると確定します（いま ${c.k} つ）。わからない角は手描きの形に近いものとして推定しています。`
+    :c.red?`<b class="ok">確定（検算あり）</b>：必要な数より多く測ったので、食い違いを全体に割り振って計算しました。最大の食い違いは 辺 ${fmt(c.dL*100,1)} cm・角 ${fmt(c.dA,1)}° です。${big?'<br><b class="warn">食い違いが大きいので、入力ミスか測り間違いがないか確かめてください。</b>':''}`
+    :`<b class="ok">確定</b>：測った値どおりの形で計算しました。${c.need===0?'':'（さらに角か対角線を1つ入れると検算できます）'}`;
+  const row=(nm,inp,out,u)=>{const d=inp==null?null:out-inp;return`<tr${d!=null&&(u==='m'?Math.abs(d)>Math.max(3*c.sL,0.1):Math.abs(d)>3)?' class="bad"':''}><td>${nm}</td><td class="num">${inp==null?'—':fmt(inp,u==='m'?2:1)}</td><td class="num">${fmt(out,u==='m'?2:1)}</td><td class="num">${d==null?(u==='m'?'':'推定'):(d>=0?'+':'')+(u==='m'?fmt(d*100,1)+' cm':fmt(d,1)+'°')}</td></tr>`};
+  $('tt').innerHTML='<tr><th></th><th>入力</th><th>計算に使った値</th><th>差</th></tr>'+c.sides.concat(c.dia).map(o=>row(o.nm,o.inp,o.out,'m')).join('')+c.angs.map(o=>row(o.nm,o.inp==null?null:o.inp*DG,o.out*DG,'°')).join('')}
+function update(){sol=solve(P());renderSketch();renderResult()}
+function renderPlots(){$('psel').innerHTML=plots.map(p=>`<option value="${esc(p.id)}"${p.id===P()?.id?' selected':''}>${esc(p.name||'無題')}</option>`).join('')+'<option value="+">＋ 新しい土地を描く</option>';
+  const p=P();$('pname').value=p?p.name:'';$('pmemo').value=p?p.memo:''}
+function renderAll(){if(!plots.length)return newPlot();renderPlots();renderEdges();update();
+  for(const[b,v]of[[$('v-sk'),'sk'],[$('v-real'),'real']]){b.setAttribute('aria-pressed',view===v);b.style.cssText=view===v?'background:var(--ink);color:var(--bg)':''}}
+function structure(p){savePlots();renderEdges();update()}
+function svgPt(e){const s=$('svg'),pt=s.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;return pt.matrixTransform(s.getScreenCTM().inverse())}
+$('svg').addEventListener('pointerdown',e=>{if(view!=='sk')return;const p=P(),q=svgPt(e);
+  const vi=p.pts.findIndex(o=>Math.hypot(o.x-q.x,o.y-q.y)<32);
+  if(vi>=0){drag={i:vi,moved:false,x:q.x,y:q.y};$('svg').setPointerCapture(e.pointerId);return}
+  const g=e.target.closest('[data-k]');if(g&&p.closed){const inp=$('e'+g.dataset.k);if(inp){inp.focus();inp.select()}return}
+  if(!p.closed){p.pts.push({x:Math.round(q.x),y:Math.round(q.y)});savePlots();renderSketch()}});
+$('svg').addEventListener('pointermove',e=>{if(!drag)return;const q=svgPt(e);if(!drag.moved&&Math.hypot(q.x-drag.x,q.y-drag.y)<8)return;drag.moved=true;
+  P().pts[drag.i]={x:Math.round(Math.max(10,Math.min(990,q.x))),y:Math.round(Math.max(10,Math.min(690,q.y)))};renderSketch()});
+$('svg').addEventListener('pointerup',()=>{if(!drag)return;const p=P(),d=drag;drag=null;
+  if(!d.moved&&d.i===0&&!p.closed&&p.pts.length>=3){p.closed=true;return structure(p)}
+  if(!d.moved&&p.closed){$('c'+d.i)?.focus();return}
+  if(d.moved){savePlots();update()}});
+$('edges').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;const p=P(),v=parseFloat(e.target.value);if(v>0)p.vals[k]=v;else delete p.vals[k];e.target.classList.toggle('miss',!(v>0));savePlots();update()});
+$('corners').addEventListener('change',e=>{if(e.target.tagName!=='SELECT')return;const p=P(),i=e.target.dataset.i;p.ang=p.ang||{};const m=e.target.value;
+  p.ang[i]={m,v:m===(p.ang[i]||{}).m?p.ang[i].v:undefined};if(!m)delete p.ang[i];savePlots();renderEdges();update();const inp=$('corners').querySelector(`input[data-i="${i}"]`);if(m==='d'||m==='c')inp?.focus()});
+$('corners').addEventListener('input',e=>{if(e.target.tagName!=='INPUT')return;const p=P(),i=e.target.dataset.i;if(!p.ang[i])return;p.ang[i].v=parseFloat(e.target.value)||undefined;savePlots();update()});
+$('diags').addEventListener('input',e=>{const k=e.target.dataset.d;if(!k)return;const p=P(),v=parseFloat(e.target.value);p.diag=p.diag||{};if(v>0)p.diag[k]=v;else delete p.diag[k];savePlots();renderSketch();update()});
+$('prec').onchange=e=>{P().prec=e.target.value;savePlots();update()};
+$('leg').oninput=e=>{const v=parseFloat(e.target.value);if(v>0){P().leg=v;savePlots();update()}};
+$('undo').onclick=()=>{const p=P();if(p.closed)p.closed=false;else p.pts.pop();structure(p)};
+$('close').onclick=()=>{const p=P();if(p.pts.length<3)return toast('角を3つ以上置いてください');p.closed=true;structure(p)};
+$('clr').onclick=()=>{const p=P(),b=JSON.stringify(p);p.pts=[];p.closed=false;p.vals={};p.ang={};p.diag={};structure(p);toast('図形を消しました',()=>{Object.assign(p,JSON.parse(b));structure(p)})};
+$('v-sk').onclick=()=>{view='sk';renderAll()};$('v-real').onclick=()=>{view='real';renderAll()};
+$('psel').onchange=e=>{if(e.target.value==='+')newPlot();else{cur=e.target.value;savePlots();renderAll()}};
+$('pname').oninput=e=>{P().name=e.target.value;savePlots();const o=$('psel').selectedOptions[0];if(o)o.textContent=e.target.value||'無題'};
+$('pmemo').oninput=e=>{P().memo=e.target.value;savePlots()};
+$('pdel').onclick=()=>{const i=plots.indexOf(P()),p=plots[i];plots.splice(i,1);cur=plots[0]?.id;savePlots();renderAll();toast(`「${p.name}」を削除しました`,()=>{plots.splice(i,0,p);cur=p.id;savePlots();renderAll()})};
+$('tocalc').onclick=()=>{const p=P(),c=sol;if(!c||c.miss)return toast('面積がまだ出ていません');
+  addHist('土地 '+p.name,Number(c.area.toFixed(2)),`${c.det?'':'概算 '}${f2(c.area*0.3025)}坪${p.memo?'　'+p.memo:''}`);toast('電卓の記録に残しました')};
+
+/* ---------- backup ---------- */
+$('bk').onclick=()=>{$('bjson').value=JSON.stringify({v:1,hist,plots});$('dlg').showModal()};
+$('bclose').onclick=()=>$('dlg').close();
+$('bcopy').onclick=()=>copy($('bjson').value,'バックアップをコピーしました');
+$('bload').onclick=()=>{try{const d=JSON.parse($('bjson').value);if(!Array.isArray(d.hist)||!Array.isArray(d.plots))throw 0;hist=d.hist;plots=d.plots;cur=plots[0]?.id;saveHist();savePlots();renderHist();renderAll();$('dlg').close();toast('読み込みました')}catch(e){toast('読み込めない内容です')}};
+
+renderHist();show();
+}
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
+</body>
+</html>
