@@ -142,7 +142,7 @@ dialog textarea{width:100%;height:220px;font:13px/1.4 ui-monospace,monospace;bac
       <p class="note">辺の長さだけでは形が1つに決まりません（四角形でも、ひし形のようにつぶれた形にできてしまいます）。<b>角か対角線が、合わせて「角の数 − 3」つ以上</b>わかれば面積が確定します。四角形なら1つ、五角形なら2つです。</p>
       <p class="note">・直角の角は「直角」を選ぶだけです。<br>・角度計がなければ「弦」：角から両側の辺に沿って <input id="leg" type="number" inputmode="decimal" step="0.1" min="0.1" class="num" style="width:76px;min-height:36px;display:inline-block;padding:0 6px"> m のところに印をつけ、印と印のあいだの長さを測って入力します（巻尺で測れます）。<br>・必要な数より多く入れると、測定の食い違いを全体に少しずつ割り振って計算し、どれだけ食い違ったかを下に表示します。</p></div>
     <div class="box"><h2>入力した値と計算に使った値の差</h2><table id="tt"></table></div>
-    <div class="bar"><input id="pmemo" placeholder="この土地のメモ（所在地・測った日など）"><button id="tocalc">電卓の記録に残す</button></div>
+    <div class="bar"><input id="pmemo" placeholder="この土地のメモ（所在地・測った日など）"><button id="tocalc">電卓の記録に残す</button><button id="fig">図を画像で共有</button></div>
   </div>
 </section>
 </main>
@@ -156,10 +156,16 @@ dialog textarea{width:100%;height:220px;font:13px/1.4 ui-monospace,monospace;bac
   <textarea id="bjson"></textarea>
   <div class="bar" style="margin-top:10px"><button id="bcopy">コピー</button><button id="bload">この内容を読み込む</button><button id="bclose" class="ghost" style="margin-left:auto">閉じる</button></div>
 </dialog>
+<dialog id="fdlg">
+  <h2 style="margin-top:0">図の画像</h2>
+  <img id="fimg" alt="土地の図と寸法・面積の画像" style="display:block;width:100%;max-height:58vh;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">
+  <p class="note">共有メニューから、ドライブ・LINE・メール・写真への保存などができます。</p>
+  <div class="bar"><button id="fshare">共有する</button><button id="fclose" class="ghost" style="margin-left:auto">閉じる</button></div>
+</dialog>
 <dialog id="sdlg">
-  <h2 style="margin-top:0">ドライブに保存できませんでした</h2>
+  <h2 style="margin-top:0">共有メニューを開けませんでした</h2>
   <p id="swhy" class="note"></p>
-  <p>代わりに、この端末の「ダウンロード」フォルダにファイルを保存しますか？<br>保存したあと、Googleドライブのアプリで「＋」→「アップロード」から、そのファイルを選んでフォルダに入れられます。</p>
+  <p>代わりに、この端末の「ダウンロード」フォルダに保存しますか？<br>保存したあと、Googleドライブのアプリの「＋」→「アップロード」で、そのファイルをフォルダに入れられます。</p>
   <div class="bar"><button id="sdl">ダウンロードに保存する</button><button id="scancel" class="ghost" style="margin-left:auto">やめる</button></div>
 </dialog>
 <script>
@@ -371,19 +377,53 @@ $('pdel').onclick=()=>{const i=plots.indexOf(P()),p=plots[i];plots.splice(i,1);c
 $('tocalc').onclick=()=>{const p=P(),c=sol;if(!c||c.miss)return toast('面積がまだ出ていません');
   addHist('土地 '+p.name,Number(c.area.toFixed(2)),`${c.det?'':'概算 '}${f2(c.area*0.3025)}坪${p.memo?'　'+p.memo:''}`);toast('電卓の記録に残しました')};
 
+/* ---------- figure image ---------- */
+async function figureBlob(){const p=P(),c=sol,root=document.documentElement,prev=root.getAttribute('data-theme');
+  root.setAttribute('data-theme','light');renderSketch();
+  const src=$('svg'),cl=src.cloneNode(true),a=src.querySelectorAll('*'),b=cl.querySelectorAll('*');
+  a.forEach((e,i)=>{const cs=getComputedStyle(e),t=b[i];for(const k of['fill','stroke','stroke-width','stroke-opacity','fill-opacity','stroke-dasharray','stroke-linecap','stroke-linejoin','paint-order','font-size','font-weight'])t.style.setProperty(k,cs.getPropertyValue(k));t.style.fontFamily='sans-serif'});
+  if(prev==null)root.removeAttribute('data-theme');else root.setAttribute('data-theme',prev);renderSketch();
+  cl.setAttribute('xmlns','http://www.w3.org/2000/svg');cl.setAttribute('width','1000');cl.setAttribute('height','700');cl.removeAttribute('style');
+  const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(cl)],{type:'image/svg+xml'})),img=new Image();
+  await new Promise((ok,ng)=>{img.onload=ok;img.onerror=ng;img.src=url});URL.revokeObjectURL(url);
+  const n=p.pts.length,items=[];
+  for(let i=0;i<n;i++){const v=p.vals[key(i,(i+1)%n)];items.push('辺 '+L(i)+L((i+1)%n)+'  '+(v>0?fmt(v,2)+' m':'未入力'))}
+  for(let i=0;i<n;i++){const t=angOf(p,i);if(t!=null)items.push('角 '+L(i)+'  '+(p.ang[i].m==='r'?'直角':fmt(t*DG,1)+'°'+(p.ang[i].m==='c'?'（弦 '+fmt(p.ang[i].v,2)+'m・印 '+fmt(p.leg||1,2)+'m）':'')))}
+  for(const[k,v]of Object.entries(p.diag||{}))if(v>0){const[x,y]=k.split('-').map(Number);if(x<n&&y<n)items.push('対角線 '+L(x)+L(y)+'  '+fmt(v,2)+' m')}
+  const W=1200,FH=840,rows=Math.ceil(items.length/2),memoLines=[];
+  const cv=document.createElement('canvas'),x=cv.getContext('2d'),F=(w,sz)=>w+' '+sz+'px "BIZ UDPGothic", sans-serif';
+  if(p.memo){x.font=F(400,24);let line='';for(const ch of p.memo){if(x.measureText(line+ch).width>W-80){memoLines.push(line);line=''}line+=ch}memoLines.push(line)}
+  const H=190+FH+30+rows*38+(memoLines.length?20+memoLines.length*34:0)+70;cv.width=W;cv.height=H;
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#16191d';x.textBaseline='alphabetic';
+  x.font=F(700,40);x.fillText(p.name||'無題',40,64);
+  const ok=c&&!c.miss;x.font=F(700,36);x.fillStyle='#f05a1a';
+  x.fillText(ok?(c.det?'':'約 ')+f2(c.area)+' ㎡　'+f2(c.area*0.3025)+' 坪　'+f2(c.area/100)+' a':'面積：未計算（辺の長さが未入力）',40,118);
+  x.font=F(400,22);x.fillStyle='#646a72';
+  x.fillText(!ok?'':!c.det?'概算：角か対角線があと '+(c.need-c.k)+' つわかると確定':c.red?'確定（検算あり）最大の食い違い 辺 '+fmt(c.dL*100,1)+' cm・角 '+fmt(c.dA,1)+'°':'確定：測った値どおりの形で計算',40,154);
+  x.fillText(view==='real'?'図：入力した寸法どおりの形':'図：手描きの形（寸法どおりではありません）',W/2+40,154);
+  x.drawImage(img,0,180,W,FH);x.fillStyle='#16191d';x.font=F(400,26);
+  items.forEach((t,i)=>x.fillText(t,40+(i%2)*(W/2),180+FH+50+Math.floor(i/2)*38));
+  let y=180+FH+30+rows*38+20;x.font=F(400,24);memoLines.forEach(l=>{y+=34;x.fillText(l,40,y)});
+  x.font=F(400,20);x.fillStyle='#646a72';x.fillText('作成 '+ymd(Date.now())+' '+hm(Date.now())+'　メモ電卓・面積',40,H-28);
+  return await new Promise(r=>cv.toBlob(r,'image/png'))}
+let figFile=null;
+$('fig').onclick=async()=>{const p=P();if(!p||!p.closed)return toast('図形を閉じてから使えます');
+  try{const blob=await figureBlob();figFile=new File([blob],'土地-'+(p.name||'無題').replace(/[\\/:*?"<>|]/g,'_')+'-'+stamp()+'.png',{type:'image/png'});$('fimg').src=URL.createObjectURL(blob);$('fdlg').showModal()}catch(e){toast('画像を作れませんでした')}};
+$('fshare').onclick=()=>{if(!figFile)return;$('fdlg').close();shareOrAsk(figFile,'共有しました')};
+$('fclose').onclick=()=>$('fdlg').close();
+
 /* ---------- backup ---------- */
 const pad2=n=>String(n).padStart(2,'0'),stamp=()=>{const d=new Date();return d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate())+'-'+pad2(d.getHours())+pad2(d.getMinutes())};
 function showLast(){const t=st.get('mc-lastbk',0);$('blast').textContent=t?'最後にファイルに保存した日時：'+ymd(t)+' '+hm(t):'まだファイルに保存していません。'}
-async function saveFile(){const data=JSON.stringify({v:1,app:'memo-calc',saved:new Date().toLocaleString('ja-JP'),hist,plots}),base='メモ電卓-'+stamp();
-  let why='この端末では共有メニューにファイルを渡せません';
-  for(const[ext,type]of[['txt','text/plain']]){const fl=new File([data],base+'.'+ext,{type});let can=false;
-    try{can=!!(navigator.canShare&&navigator.canShare({files:[fl]}))}catch(e){}
-    if(!can)continue;
-    try{await navigator.share({files:[fl],title:base});st.set('mc-lastbk',Date.now());showLast();toast('共有しました。ドライブを選んだ場合は保存先のフォルダを確認してください');return}
-    catch(e){if(e.name==='AbortError')return;why='共有メニューを開けませんでした（'+e.name+(e.message?'：'+e.message:'')+'）';break}}
-  pending={data,base};$('swhy').textContent=why;$('sdlg').showModal()}
+async function shareOrAsk(fl,okMsg,onDone){let why='この端末では共有メニューにこのファイルを渡せません',can=false;
+  try{can=!!(navigator.canShare&&navigator.canShare({files:[fl]}))}catch(e){}
+  if(can){try{await navigator.share({files:[fl],title:fl.name});if(onDone)onDone();toast(okMsg);return}
+    catch(e){if(e.name==='AbortError')return;why='共有メニューを開けませんでした（'+e.name+(e.message?'：'+e.message:'')+'）'}}
+  pending={fl,onDone};$('swhy').textContent=why;$('sdlg').showModal()}
+async function saveFile(){const data=JSON.stringify({v:1,app:'memo-calc',saved:new Date().toLocaleString('ja-JP'),hist,plots});
+  shareOrAsk(new File([data],'メモ電卓-'+stamp()+'.txt',{type:'text/plain'}),'共有しました。ドライブを選んだ場合は保存先のフォルダを確認してください',()=>{st.set('mc-lastbk',Date.now());showLast()})}
 let pending=null;
-$('sdl').onclick=()=>{if(!pending)return;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([pending.data],{type:'application/json'}));a.download=pending.base+'.json';document.body.append(a);a.click();a.remove();st.set('mc-lastbk',Date.now());showLast();toast('「ダウンロード」フォルダに「'+pending.base+'.json」を保存しました')}catch(e){toast('保存できませんでした')}$('sdlg').close()};
+$('sdl').onclick=()=>{if(!pending)return;try{const a=document.createElement('a');a.href=URL.createObjectURL(pending.fl);a.download=pending.fl.name;document.body.append(a);a.click();a.remove();if(pending.onDone)pending.onDone();toast('「ダウンロード」フォルダに「'+pending.fl.name+'」を保存しました')}catch(e){toast('保存できませんでした')}$('sdlg').close()};
 $('scancel').onclick=()=>$('sdlg').close();
 $('save').onclick=saveFile;$('bshare').onclick=saveFile;
 $('bfile').onchange=async e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;try{$('bjson').value=await fl.text();toast('中身を読み込みました。「この内容を読み込む」で戻します')}catch(er){toast('ファイルを開けませんでした')}};
