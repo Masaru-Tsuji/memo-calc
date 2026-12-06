@@ -156,6 +156,12 @@ dialog textarea{width:100%;height:220px;font:13px/1.4 ui-monospace,monospace;bac
   <textarea id="bjson"></textarea>
   <div class="bar" style="margin-top:10px"><button id="bcopy">コピー</button><button id="bload">この内容を読み込む</button><button id="bclose" class="ghost" style="margin-left:auto">閉じる</button></div>
 </dialog>
+<dialog id="sdlg">
+  <h2 style="margin-top:0">ドライブに保存できませんでした</h2>
+  <p id="swhy" class="note"></p>
+  <p>代わりに、この端末の「ダウンロード」フォルダにファイルを保存しますか？<br>保存したあと、Googleドライブのアプリで「＋」→「アップロード」から、そのファイルを選んでフォルダに入れられます。</p>
+  <div class="bar"><button id="sdl">ダウンロードに保存する</button><button id="scancel" class="ghost" style="margin-left:auto">やめる</button></div>
+</dialog>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -369,10 +375,16 @@ $('tocalc').onclick=()=>{const p=P(),c=sol;if(!c||c.miss)return toast('面積が
 const pad2=n=>String(n).padStart(2,'0'),stamp=()=>{const d=new Date();return d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate())+'-'+pad2(d.getHours())+pad2(d.getMinutes())};
 function showLast(){const t=st.get('mc-lastbk',0);$('blast').textContent=t?'最後にファイルに保存した日時：'+ymd(t)+' '+hm(t):'まだファイルに保存していません。'}
 async function saveFile(){const data=JSON.stringify({v:1,app:'memo-calc',saved:new Date().toLocaleString('ja-JP'),hist,plots}),base='メモ電卓-'+stamp();
-  const done=m=>{st.set('mc-lastbk',Date.now());showLast();toast(m)};
-  for(const[ext,type]of[['json','application/json'],['txt','text/plain']]){const fl=new File([data],base+'.'+ext,{type});
-    if(navigator.canShare&&navigator.canShare({files:[fl]})){try{await navigator.share({files:[fl],title:base});done('保存しました。ドライブでは保存先のフォルダを確認してください');return}catch(e){if(e.name==='AbortError')return}}}
-  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=base+'.json';document.body.append(a);a.click();a.remove();done('「ダウンロード」フォルダに保存しました')}catch(e){toast('この画面ではファイルに保存できません')}}
+  let why='この端末では共有メニューにファイルを渡せません';
+  for(const[ext,type]of[['json','application/json'],['txt','text/plain']]){const fl=new File([data],base+'.'+ext,{type});let can=false;
+    try{can=!!(navigator.canShare&&navigator.canShare({files:[fl]}))}catch(e){}
+    if(!can)continue;
+    try{await navigator.share({files:[fl],title:base});st.set('mc-lastbk',Date.now());showLast();toast('共有しました。ドライブを選んだ場合は保存先のフォルダを確認してください');return}
+    catch(e){if(e.name==='AbortError')return;why='共有メニューを開けませんでした（'+e.name+'）';break}}
+  pending={data,base};$('swhy').textContent=why;$('sdlg').showModal()}
+let pending=null;
+$('sdl').onclick=()=>{if(!pending)return;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([pending.data],{type:'application/json'}));a.download=pending.base+'.json';document.body.append(a);a.click();a.remove();st.set('mc-lastbk',Date.now());showLast();toast('「ダウンロード」フォルダに「'+pending.base+'.json」を保存しました')}catch(e){toast('保存できませんでした')}$('sdlg').close()};
+$('scancel').onclick=()=>$('sdlg').close();
 $('save').onclick=saveFile;$('bshare').onclick=saveFile;
 $('bfile').onchange=async e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;try{$('bjson').value=await fl.text();toast('中身を読み込みました。「この内容を読み込む」で戻します')}catch(er){toast('ファイルを開けませんでした')}};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
